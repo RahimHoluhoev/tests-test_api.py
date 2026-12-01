@@ -4,3 +4,5 @@ sqlalchemy
 passlib[bcrypt]
 bcrypt==4.0.1
 pyjwt
+pytest
+httpx
