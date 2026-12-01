@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Водитель</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+        input {
+            padding: 6px;
+            width: 110px;
+            border: 1px solid #bbb;
+        }
+        button {
+            padding: 6px 12px;
+            cursor: pointer;
+            background-color: #ffd633;
+            border: 1px solid #cca300;
+        }
+        button:hover {
+            background-color: #ffcc00;
+        }
+        .btn-gray {
+            background-color: #eee;
+            border: 1px solid #bbb;
+        }
+        .order-box {
+            border: 1px solid #ccc;
+            padding: 12px;
+            margin-bottom: 12px;
+            background-color: #fafafa;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2 style="margin:0;">Кабинет водителя</h2>
+            <button class="btn-gray" onclick="logout()">Выйти</button>
+        </div>
+
+        <h3>Доступные заказы</h3>
+        <div id="orders"></div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/static/index.html';
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = '/static/index.html';
+        }
+
+        async function api(url, opts) {
+            opts = opts || {};
+            opts.headers = Object.assign({}, opts.headers, {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+            });
+            const res = await fetch(url, opts);
+            if (res.status === 401) logout();
+            return res;
+        }
+
+        async function sendOffer(orderId) {
+            const price = Number(document.getElementById('p_' + orderId).value);
+            const eta = Number(document.getElementById('e_' + orderId).value);
+
+            const res = await api('/api/orders/' + orderId + '/offers', {
+                method: 'POST',
+                body: JSON.stringify({ price: price, eta_minutes: eta })
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                alert(err.detail);
+            }
+            loadOrders();
+        }
+
+        async function completeOrder(orderId) {
+            await api('/api/orders/' + orderId + '/complete', { method: 'POST' });
+            loadOrders();
+        }
+
+        async function loadOrders() {
+            const res = await api('/api/orders/available');
+            const orders = await res.json();
+            let html = '';
+
+            for (let i = 0; i < orders.length; i++) {
+                const o = orders[i];
+                html += '<div class="order-box">';
+                html += '<b>Заказ #' + o.id + '</b>: ' + o.origin + ' &rarr; ' + o.destination + ' | Цена пассажира: <b>' + o.price + ' руб.</b><br>';
+
+                if (o.is_mine && o.status === 'assigned') {
+                    html += '<p style="color:green; font-weight:bold;">Вас выбрали на этот заказ!</p>';
+                    html += '<button onclick="completeOrder(' + o.id + ')">Завершить поездку</button>';
+                } else if (o.status === 'open' && !o.already_offered) {
+                    html += '<div style="margin-top:8px;">';
+                    html += 'Ваша цена: <input id="p_' + o.id + '" type="number" value="' + o.price + '"> ';
+                    html += 'Подача (мин): <input id="e_' + o.id + '" type="number" value="5"> ';
+                    html += '<button onclick="sendOffer(' + o.id + ')">Откликнуться</button>';
+                    html += '</div>';
+                } else if (o.status === 'open') {
+                    html += '<p><i>Вы уже откликнулись на этот заказ</i></p>';
+                }
+                html += '</div>';
+            }
+
+            document.getElementById('orders').innerHTML = html || '<p>Свободных заказов пока нет.</p>';
+        }
+
+        const es = new EventSource('/api/events?token=' + token);
+        es.addEventListener('order_created', function() { loadOrders(); });
+        es.addEventListener('offer_accepted', function(e) {
+            const data = JSON.parse(e.data);
+            alert('Вас выбрали на заказ #' + data.order_id + '!');
+            loadOrders();
+        });
+        es.addEventListener('order_closed', function() { loadOrders(); });
+
+        loadOrders();
+    </script>
+</body>
+</html>

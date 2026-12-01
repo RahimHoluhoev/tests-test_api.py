@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Пассажир</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+        input {
+            padding: 7px;
+            margin-right: 5px;
+            margin-bottom: 8px;
+            border: 1px solid #bbb;
+        }
+        button {
+            padding: 7px 12px;
+            cursor: pointer;
+            background-color: #ffd633;
+            border: 1px solid #cca300;
+        }
+        button:hover {
+            background-color: #ffcc00;
+        }
+        .btn-gray {
+            background-color: #eee;
+            border: 1px solid #bbb;
+        }
+        .order-box {
+            border: 1px solid #ccc;
+            padding: 12px;
+            margin-bottom: 12px;
+            background-color: #fafafa;
+        }
+        .offer-item {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 8px;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2 style="margin:0;">Кабинет пассажира</h2>
+            <button class="btn-gray" onclick="logout()">Выйти</button>
+        </div>
+
+        <h3>Создать заказ</h3>
+        <div>
+            <input id="origin" placeholder="Откуда">
+            <input id="dest" placeholder="Куда">
+            <input id="price" type="number" placeholder="Цена (руб)" style="width: 100px;">
+            <button onclick="createOrder()">Заказать</button>
+        </div>
+
+        <h3>Мои заказы</h3>
+        <div id="orders"></div>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/static/index.html';
+
+        const statusText = {
+            open: 'Открыт (ищем водителя)',
+            assigned: 'Водитель назначен',
+            completed: 'Завершен',
+            cancelled: 'Отменен'
+        };
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = '/static/index.html';
+        }
+
+        async function api(url, opts) {
+            opts = opts || {};
+            opts.headers = Object.assign({}, opts.headers, {
+                'Authorization': 'Bearer ' + token,
+                'Content-Type': 'application/json'
+            });
+            const res = await fetch(url, opts);
+            if (res.status === 401) logout();
+            return res;
+        }
+
+        async function createOrder() {
+            const origin = document.getElementById('origin').value.trim();
+            const dest = document.getElementById('dest').value.trim();
+            const price = Number(document.getElementById('price').value);
+
+            if (!origin || !dest || !price) {
+                alert('Заполните все поля');
+                return;
+            }
+
+            await api('/api/orders', {
+                method: 'POST',
+                body: JSON.stringify({ origin: origin, destination: dest, price: price })
+            });
+
+            document.getElementById('origin').value = '';
+            document.getElementById('dest').value = '';
+            document.getElementById('price').value = '';
+            loadOrders();
+        }
+
+        async function acceptOffer(orderId, offerId) {
+            await api('/api/orders/' + orderId + '/accept/' + offerId, { method: 'POST' });
+            loadOrders();
+        }
+
+        async function cancelOrder(orderId) {
+            await api('/api/orders/' + orderId + '/cancel', { method: 'POST' });
+            loadOrders();
+        }
+
+        async function loadOrders() {
+            const res = await api('/api/orders/my');
+            const orders = await res.json();
+            let html = '';
+
+            for (let i = 0; i < orders.length; i++) {
+                const o = orders[i];
+                html += '<div class="order-box">';
+                html += '<b>Заказ #' + o.id + '</b>: ' + o.origin + ' &rarr; ' + o.destination + ' | Цена: <b>' + o.price + ' руб.</b><br>';
+                html += 'Статус: <b>' + (statusText[o.status] || o.status) + '</b> ';
+
+                if (o.status === 'open' || o.status === 'assigned') {
+                    html += '<button class="btn-gray" onclick="cancelOrder(' + o.id + ')">Отменить</button>';
+                }
+
+                if (o.status === 'open') {
+                    html += '<div style="margin-top:8px;"><b>Отклики водителей:</b>';
+                    if (o.offers.length === 0) {
+                        html += ' <i>пока нет</i>';
+                    }
+                    for (let j = 0; j < o.offers.length; j++) {
+                        const of = o.offers[j];
+                        html += '<div class="offer-item">';
+                        html += 'Водитель: <b>' + of.driver_name + '</b> | Цена: ' + of.price + ' руб. | Подача: ' + of.eta + ' мин. ';
+                        html += '<button onclick="acceptOffer(' + o.id + ', ' + of.id + ')">Выбрать</button>';
+                        html += '</div>';
+                    }
+                    html += '</div>';
+                }
+                html += '</div>';
+            }
+
+            document.getElementById('orders').innerHTML = html || '<p>Заказов пока нет.</p>';
+        }
+
+        const es = new EventSource('/api/events?token=' + token);
+        es.addEventListener('new_offer', function() { loadOrders(); });
+        es.addEventListener('order_completed', function() {
+            alert('Поездка завершена!');
+            loadOrders();
+        });
+
+        loadOrders();
+    </script>
+</body>
+</html>

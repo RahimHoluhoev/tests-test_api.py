@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Вход и регистрация</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 40px 15px;
+        }
+        .container {
+            max-width: 350px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+        h2 {
+            margin-top: 0;
+            text-align: center;
+        }
+        input, select, button {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 12px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+        button {
+            cursor: pointer;
+            background-color: #ffd633;
+            border: 1px solid #cca300;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #ffcc00;
+        }
+        .btn-reg {
+            background-color: #eee;
+            border: 1px solid #bbb;
+            font-weight: normal;
+        }
+        .btn-reg:hover {
+            background-color: #ddd;
+        }
+        #err {
+            color: red;
+            font-size: 13px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Сервис такси</h2>
+        <input id="username" type="text" placeholder="Логин">
+        <input id="password" type="password" placeholder="Пароль">
+        <select id="role">
+            <option value="passenger">Пассажир</option>
+            <option value="driver">Водитель</option>
+        </select>
+        <button type="button" onclick="sendAuth('/api/login')">Войти</button>
+        <button type="button" class="btn-reg" onclick="sendAuth('/api/register')">Зарегистрироваться</button>
+        <p id="err"></p>
+    </div>
+
+    <script>
+        async function sendAuth(url) {
+            const errEl = document.getElementById('err');
+            errEl.innerText = '';
+
+            const username = document.getElementById('username').value.trim();
+            const password = document.getElementById('password').value.trim();
+            const role = document.getElementById('role').value;
+
+            if (!username || !password) {
+                errEl.innerText = 'Заполните логин и пароль';
+                return;
+            }
+
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: username, password: password, role: role })
+                });
+
+                const data = await res.json();
+
+                if (!res.ok) {
+                    errEl.innerText = data.detail || 'Ошибка запроса';
+                    return;
+                }
+
+                localStorage.setItem('token', data.token);
+                localStorage.setItem('role', data.role);
+
+                if (data.role === 'passenger') {
+                    window.location.href = '/static/passenger.html';
+                } else {
+                    window.location.href = '/static/driver.html';
+                }
+            } catch (e) {
+                errEl.innerText = 'Нет связи с сервером';
+                console.error(e);
+            }
+        }
+    </script>
+</body>
+</html>
